@@ -67,6 +67,7 @@ export interface Database {
           cobertura?: Cobertura | null; cobertura_costo?: number | null
           con_chofer?: boolean; chofer_nombre?: string | null; chofer_costo?: number | null
           servicios?: { concepto: string; monto: number }[] | null
+          conductores_adicionales?: { nombre: string; licencia: string; licencia_vence: string; telefono?: string | null; identificacion?: string | null }[] | null
           iva?: number | null
           fianza?: number | null; metodo_fianza?: string | null
           notas?: string | null

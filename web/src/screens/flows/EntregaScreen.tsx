@@ -13,6 +13,7 @@ import { SelectorGasolina, CapturaFotos, FirmaPad, canvasABlob, nivelGas } from 
 import type { ReservaContrato } from '../print/ContratoPrint'
 import { EMPRESA } from '../../lib/empresa'
 import { mensajeVetado } from '../../lib/noDeseados'
+import { fechaLicencia } from '../../lib/conductores'
 
 const db = supabase as any // eslint-disable-line @typescript-eslint/no-explicit-any
 const fmt = (n: number) => new Intl.NumberFormat('es-MX', { maximumFractionDigits: 2 }).format(n)
@@ -35,6 +36,7 @@ export default function EntregaScreen() {
   const [ident, setIdent] = useState('')
   const [licOk, setLicOk] = useState(false)
   const [idOk, setIdOk] = useState(false)
+  const [condOk, setCondOk] = useState<Record<number, boolean>>({})
   // Step 2 · vehicle
   const [km, setKm] = useState('')
   const [gas, setGas] = useState<number | null>(null)
@@ -105,7 +107,8 @@ export default function EntregaScreen() {
   }
 
   const faltaPaso = ([
-    [r?.clientes?.no_rentar && 'El cliente está marcado como no deseado: no se le puede entregar el vehículo', !r?.con_chofer && !licencia.trim() && 'El número de licencia', !r?.con_chofer && !licOk && 'Marcar que revisaste la licencia', !idOk && 'Marcar que revisaste la identificación'],
+    [r?.clientes?.no_rentar && 'El cliente está marcado como no deseado: no se le puede entregar el vehículo', !r?.con_chofer && !licencia.trim() && 'El número de licencia', !r?.con_chofer && !licOk && 'Marcar que revisaste la licencia', !idOk && 'Marcar que revisaste la identificación',
+      ...(r?.conductores_adicionales ?? []).map((x, i) => !condOk[i] && `Marcar que revisaste la licencia de ${x.nombre}`)],
     [!km && 'El kilometraje de salida', gas == null && 'El nivel de gasolina'],
     [fianzaOk && !(Number(fianza) >= 0) && 'El monto del depósito en garantía'],
     [],
@@ -209,6 +212,20 @@ export default function EntregaScreen() {
           )}
           <Casilla ok={licOk} onChange={setLicOk}>Revisé la licencia física y está vigente</Casilla>
         </Bloque>
+        {(r.conductores_adicionales ?? []).length > 0 && (
+          <Bloque titulo="Conductores adicionales" ayuda="Revisa la licencia original y vigente de cada uno.">
+            {(r.conductores_adicionales ?? []).map((x, i) => (
+              <div key={i} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <div style={{ fontSize: 13.5 }}><b>{x.nombre}</b> · licencia {x.licencia} · vence {fechaLicencia(x.licencia_vence)}</div>
+                {x.licencia_vence < r.fecha_devolucion && (
+                  <div style={{ display: 'flex', gap: 6, color: 'var(--danger-ink)', fontSize: 13, fontWeight: 600 }}><AlertTriangle size={15} />
+                    {x.licencia_vence < hoy ? 'Su licencia está vencida: no debe manejar el vehículo.' : 'Su licencia vence antes de la devolución.'}</div>
+                )}
+                <Casilla ok={!!condOk[i]} onChange={v => setCondOk(o => ({ ...o, [i]: v }))}>Revisé la licencia de {x.nombre.split(' ')[0]} y está vigente</Casilla>
+              </div>
+            ))}
+          </Bloque>
+        )}
         <Bloque titulo="Identificación oficial">
           <input className="field-i" value={ident} onChange={e => setIdent(e.target.value)} placeholder="INE o pasaporte (IDMEX…)" />
           <Casilla ok={idOk} onChange={setIdOk}>Revisé la identificación y coincide con el cliente</Casilla>

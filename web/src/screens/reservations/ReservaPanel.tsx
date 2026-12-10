@@ -13,6 +13,8 @@ import { EMPRESA, ivaDe } from '../../lib/empresa'
 import { leerFilas, totalServicios, aFilas, type FilaServicio } from '../../lib/servicios'
 import EditorServicios from '../../components/EditorServicios'
 import CambiarVehiculo from './CambiarVehiculo'
+import { leerConductores, aFilasConductor, fechaLicencia, type FilaConductor } from '../../lib/conductores'
+import EditorConductores from '../../components/EditorConductores'
 
 const db = supabase as any // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -49,7 +51,7 @@ export default function ReservaPanel({ res, open, onClose, onChanged }: {
   const [editing, setEditing] = useState(false)
   const [cambioAuto, setCambioAuto] = useState(false)
   const [ed, setEd] = useState({ fecha_entrega: '', hora_entrega: '', fecha_devolucion: '', hora_devolucion: '', total: '', notas: '', motivo: '',
-    con_chofer: false, chofer_nombre: '', chofer_costo: '', servicios: [] as FilaServicio[] })
+    con_chofer: false, chofer_nombre: '', chofer_costo: '', servicios: [] as FilaServicio[], conductores: [] as FilaConductor[] })
 
   const hoy = hoyISO()
   const pagado = res?.deposito ?? 0
@@ -134,7 +136,7 @@ export default function ReservaPanel({ res, open, onClose, onChanged }: {
     setEd({ fecha_entrega: res!.fecha_entrega, hora_entrega: res!.hora_entrega?.slice(0, 5) ?? '', fecha_devolucion: res!.fecha_devolucion,
       hora_devolucion: res!.hora_devolucion?.slice(0, 5) ?? '', total: String(res!.total ?? ''), notas: res!.notas ?? '', motivo: '',
       con_chofer: !!res!.con_chofer, chofer_nombre: res!.chofer_nombre ?? '', chofer_costo: res!.con_chofer ? String(res!.chofer_costo ?? 0) : '',
-      servicios: aFilas(res!.servicios) })
+      servicios: aFilas(res!.servicios), conductores: aFilasConductor(res!.conductores_adicionales) })
     setEditing(true)
   }
 
@@ -153,6 +155,9 @@ export default function ReservaPanel({ res, open, onClose, onChanged }: {
     if (ed.con_chofer && ed.chofer_costo.trim() === '') { setAviso({ ok: false, t: 'Falta cuánto se cobra por el chofer (escribe 0 si no se cobra).' }); return }
     const extras = leerFilas(ed.servicios)
     if (extras.faltan.length) { setAviso({ ok: false, t: `Falta: ${extras.faltan.join(', ').toLowerCase()}.` }); return }
+    const conds = leerConductores(ed.conductores)
+    if (conds.faltan.length) { setAviso({ ok: false, t: `Falta: ${conds.faltan.join(', ').toLowerCase()}.` }); return }
+    if (JSON.stringify(conds.conductores) !== JSON.stringify(res!.conductores_adicionales ?? [])) nuevos.conductores_adicionales = conds.conductores
     if (ed.con_chofer !== !!res!.con_chofer) nuevos.con_chofer = ed.con_chofer
     if ((ed.con_chofer ? ed.chofer_nombre.trim() : '') !== (res!.chofer_nombre ?? '')) nuevos.chofer_nombre = ed.con_chofer ? ed.chofer_nombre.trim() || null : null
     if (choferAhora !== choferAntes) nuevos.chofer_costo = choferAhora
@@ -259,6 +264,8 @@ export default function ReservaPanel({ res, open, onClose, onChanged }: {
               {res.cobertura && <Fila l="Cobertura" v={res.cobertura === 'cero_deducible' ? 'Cero deducible' : 'Básica'} />}
               {res.con_chofer && <Fila l="Con chofer" v={`${res.chofer_nombre || 'Sin asignar'} · $${fmt(res.chofer_costo ?? 0)}`} />}
               {(res.servicios ?? []).map((x, i) => <Fila key={i} l={x.concepto} v={`$${fmt(x.monto)}`} />)}
+              {(res.conductores_adicionales ?? []).map((x, i) => <Fila key={`c${i}`} l="Conductor adicional" tono={x.licencia_vence < res.fecha_devolucion ? 'var(--danger-ink)' : undefined}
+                v={`${x.nombre} · lic. ${x.licencia} · vence ${fechaLicencia(x.licencia_vence)}`} />)}
               {res.lugar_entrega && <Fila l="Lugar" v={res.lugar_entrega} />}
               {res.notas && <div style={{ fontSize: 12.5, color: 'var(--ink2)', whiteSpace: 'pre-line', background: 'var(--paper-alt)', borderRadius: 8, padding: '8px 10px', marginTop: 4 }}>{res.notas}</div>}
               {abierta && <button className="btn sm" style={{ alignSelf: 'flex-start', marginTop: 6 }} onClick={abrirEdicion}><Pencil size={13} />{isAdmin ? 'Editar' : 'Solicitar cambio'}</button>}
@@ -282,6 +289,8 @@ export default function ReservaPanel({ res, open, onClose, onChanged }: {
                     <input className="field-i" inputMode="decimal" value={ed.chofer_costo} onChange={e => setEd(x => ({ ...x, chofer_costo: e.target.value.replace(/[^0-9.]/g, '') }))} /></div>
                 </div>
               )}
+              <div className="field"><label className="field-l">Conductores adicionales</label>
+                <EditorConductores filas={ed.conductores} onChange={f => setEd(x => ({ ...x, conductores: f }))} /></div>
               <div className="field"><label className="field-l">Otros conceptos</label>
                 <EditorServicios filas={ed.servicios} onChange={f => setEd(x => ({ ...x, servicios: f }))} /></div>
               <div className="field"><label className="field-l">Total $</label>

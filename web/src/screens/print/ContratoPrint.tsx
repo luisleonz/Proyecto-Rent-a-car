@@ -1,4 +1,4 @@
-import { useEffect, useState, Fragment } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, Fragment } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, Printer } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
@@ -163,6 +163,10 @@ function PaginaAnexo({ r, firmaUrl, firmaCliente }: { r: ReservaContrato; firmaU
         <Campo label="Identificación (INE / pasaporte)" value={c?.identificacion} />
         <Campo label="Licencia de conducir · vigencia"
           value={[c?.licencia, c?.licencia_vence ? `vence ${fechaCorta(c.licencia_vence)}` : ''].filter(Boolean).join(' · ')} />
+        {(r.conductores_adicionales ?? []).map((x, i) => (
+          <Campo key={i} span={4} label={`Conductor adicional${(r.conductores_adicionales ?? []).length > 1 ? ` ${i + 1}` : ''} · licencia · vigencia`}
+            value={[x.nombre, `lic. ${x.licencia}`, `vence ${fechaCorta(x.licencia_vence)}`, x.telefono ? `tel. ${x.telefono}` : '', x.identificacion ? `ID ${x.identificacion}` : ''].filter(Boolean).join(' · ')} />
+        ))}
       </div>
 
       <div className="ct-sec">Vehículo arrendado</div>
@@ -228,9 +232,10 @@ function PaginaAnexo({ r, firmaUrl, firmaCliente }: { r: ReservaContrato; firmaU
       <div className="ct-lugar">
         {EMPRESA.ciudadFirma}, a {fechaLarga(r.fecha_entrega)}.
       </div>
-      <div className="ct-firmas">
+      <div className="ct-firmas" style={(r.conductores_adicionales ?? []).length ? { gridTemplateColumns: `repeat(${2 + (r.conductores_adicionales ?? []).length}, 1fr)`, gap: '0.25in', padding: 0 } : undefined}>
         <Firma rol="ARRENDADOR" nombre={EMPRESA.representante.toUpperCase()} img={firmaUrl} />
         <Firma rol="ARRENDATARIO" nombre={c?.nombre?.toUpperCase()} img={firmaCliente} />
+        {(r.conductores_adicionales ?? []).map((x, i) => <Firma key={i} rol="CONDUCTOR ADICIONAL" nombre={x.nombre.toUpperCase()} />)}
       </div>
     </section>
   )
@@ -252,9 +257,24 @@ function PaginaPoliza({ r, titulo, subtitulo, items, firmaCliente }: { r: Reserv
   )
 }
 
+/** A sheet with more data than usual (extra drivers, several concepts) is shrunk a little so it never spills or gets cut. */
+function ajustarHojas(raiz: HTMLElement) {
+  raiz.querySelectorAll<HTMLElement>('.ct-page').forEach(hoja => {
+    const hijos = [...hoja.children] as HTMLElement[]
+    hijos.forEach(h => { h.style.zoom = '' })
+    let z = 1
+    for (let i = 0; i < 25 && hoja.scrollHeight > hoja.clientHeight + 1 && z > 0.78; i++) {
+      z = Math.round((z - 0.01) * 100) / 100
+      hijos.forEach(h => { h.style.zoom = String(z) })
+    }
+  })
+}
+
 export function ContratoDocs({ r, docs, firmaUrl, firmaCliente }: { r: ReservaContrato; docs: DocKey[]; firmaUrl?: string | null; firmaCliente?: string | null }) {
+  const raiz = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => { if (raiz.current) ajustarHojas(raiz.current) }, [r, docs, firmaUrl, firmaCliente])
   return (
-    <div className="ct-root">
+    <div className="ct-root" ref={raiz}>
       {docs.includes('contrato') && <PaginaContrato r={r} firmaUrl={firmaUrl} firmaCliente={firmaCliente} />}
       {docs.includes('anexo')    && <PaginaAnexo r={r} firmaUrl={firmaUrl} firmaCliente={firmaCliente} />}
       {docs.includes('basica')   && (

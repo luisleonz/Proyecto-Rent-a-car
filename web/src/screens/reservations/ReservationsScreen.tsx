@@ -13,6 +13,8 @@ import ReservaPanel from './ReservaPanel'
 import type { ReservaConDetalle, ReservaStatus, Cobertura } from '../../lib/database.types'
 import { leerFilas, totalServicios, type FilaServicio } from '../../lib/servicios'
 import EditorServicios from '../../components/EditorServicios'
+import { leerConductores, type FilaConductor } from '../../lib/conductores'
+import EditorConductores from '../../components/EditorConductores'
 
 /* ─── Constants ─────────────────────────────────────────────── */
 const db = supabase as any // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -216,6 +218,8 @@ function NuevaReservaModal({ open, onClose, onCreated, prefilledCliente, prefill
   const [choferCosto,  setChoferCosto]  = useState('')
   // Other occasional services, typed by hand
   const [servicios,    setServicios]    = useState<FilaServicio[]>([])
+  // Additional drivers: name, license and expiry required
+  const [conductores,  setConductores]  = useState<FilaConductor[]>([])
 
   const [working, setWorking] = useState(false)
   const [error,   setError]   = useState('')
@@ -292,7 +296,7 @@ function NuevaReservaModal({ open, onClose, onCreated, prefilledCliente, prefill
     setDescuento(''); setTieneDeposito(false); setDeposito(''); setMetodoDeposito('efectivo')
     setHoraEntrega('10:00'); setHoraDev('10:00')
     setLugarEntrega(EMPRESA.lugarEntregaPredeterminado); setLugarDev(EMPRESA.lugarEntregaPredeterminado)
-    setConChofer(false); setChoferNombre(''); setChoferCosto(''); setServicios([])
+    setConChofer(false); setChoferNombre(''); setChoferCosto(''); setServicios([]); setConductores([])
     setCobertura('basica'); setCeroDiario(EMPRESA.ceroDeducibleDia ? String(EMPRESA.ceroDeducibleDia) : ''); setFianza(''); setMetodoFianza('efectivo'); setConIva(EMPRESA.ivaPorDefecto)
     setError(''); setCreated(null); setIntento(false); setVetado(null)
   }
@@ -324,6 +328,7 @@ function NuevaReservaModal({ open, onClose, onCreated, prefilledCliente, prefill
   const ceroCosto = cobertura === 'cero_deducible' ? (Number(ceroDiario) || 0) * dias : 0
   const choferNum = conChofer ? (Number(choferCosto) || 0) : 0
   const extras = leerFilas(servicios)
+  const adicionalesCond = leerConductores(conductores, fechaDev || undefined)
   const serviciosNum = totalServicios(extras.servicios)
   const ivaMonto = conIva ? ivaDe(subtotal - descNum + ceroCosto + choferNum + serviciosNum) : 0
   const total    = subtotal - descNum + ceroCosto + choferNum + serviciosNum + ivaMonto
@@ -343,6 +348,7 @@ function NuevaReservaModal({ open, onClose, onCreated, prefilledCliente, prefill
     cobertura === 'cero_deducible' && !(Number(ceroDiario) > 0) && 'El costo por día del cero deducible',
     conChofer && choferCosto.trim() === '' && 'Cuánto se cobra por el chofer (escribe 0 si no se cobra)',
     ...extras.faltan,
+    ...adicionalesCond.faltan,
     tieneDeposito && !(Number(deposito) > 0) && 'El monto del anticipo',
     vetado && mensajeVetado(vetado),
   ].filter(Boolean) as string[]
@@ -395,13 +401,16 @@ function NuevaReservaModal({ open, onClose, onCreated, prefilledCliente, prefill
       : ''
     if (rErr) { setError(`Error al crear reserva: ${rErr.message}`); setWorking(false); return }
     // Saved apart so a database without the newer columns keeps everything else
-    if (conChofer || extras.servicios.length) {
+    if (conChofer || extras.servicios.length || adicionalesCond.conductores.length) {
       const adicionales = { ...(conChofer ? { con_chofer: true, chofer_nombre: choferNombre.trim() || null, chofer_costo: choferNum } : {}),
-        ...(extras.servicios.length ? { servicios: extras.servicios } : {}) }
+        ...(extras.servicios.length ? { servicios: extras.servicios } : {}),
+        ...(adicionalesCond.conductores.length ? { conductores_adicionales: adicionalesCond.conductores.map(x => x.nombre) } : {}),
+        ...(adicionalesCond.conductores.length ? { conductores_adicionales: adicionalesCond.conductores } : {}) }
       const { error: adErr } = await db.from('reservas').update(adicionales).eq('id', reservaData.id)
       if (adErr) {
         const nota = [conChofer && `Con chofer${choferNombre.trim() ? `: ${choferNombre.trim()}` : ''} · $${fmt(choferNum)}`,
-          ...extras.servicios.map(x => `${x.concepto} · $${fmt(x.monto)}`)].filter(Boolean).join('\n') + '\n(incluido en el total)'
+          ...extras.servicios.map(x => `${x.concepto} · $${fmt(x.monto)}`),
+          ...adicionalesCond.conductores.map(x => `Conductor adicional: ${x.nombre} · licencia ${x.licencia} vence ${x.licencia_vence}`)].filter(Boolean).join('\n') + '\n(incluido en el total)'
         await db.from('reservas').update({ notas: nota }).eq('id', reservaData.id)
         aviso = [aviso, 'El chofer y los conceptos adicionales quedaron anotados en las notas: falta ejecutar "supabase_migracion_2026_11_chofer_servicios.sql" en Supabase.'].filter(Boolean).join(' ')
       }
@@ -734,6 +743,13 @@ function NuevaReservaModal({ open, onClose, onCreated, prefilledCliente, prefill
                 <span style={{ fontSize: 12, color: 'var(--ink3)', paddingRight: 10 }}>/día</span>
               </div>
             )}
+          </div>
+
+          {/* ── Additional drivers ── */}
+          <div className="field">
+            <label className="field-l">Conductores adicionales <span style={{ color: 'var(--ink4)', fontWeight: 400 }}>(opcional: otras personas que manejarán el auto)</span></label>
+            <EditorConductores filas={conductores} onChange={setConductores} />
+            {adicionalesCond.avisos.map(t => <div key={t} style={{ fontSize: 12.5, color: 'var(--danger-ink)', fontWeight: 600 }}>⚠ {t}</div>)}
           </div>
 
           {/* ── Driver ── */}

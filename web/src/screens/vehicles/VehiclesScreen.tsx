@@ -37,6 +37,7 @@ const FILTER_TABS = [
   { label: 'Rentados',    key: 'rentado' },
   { label: 'Reservados',  key: 'reservado' },
   { label: 'En taller',   key: 'taller' },
+  { label: 'Dados de baja', key: 'baja' },
 ]
 
 const fmt = (n: number) => n.toLocaleString('es-MX')
@@ -57,13 +58,13 @@ function CarPhoto({ v }: { v: Vehiculo }) {
 function FleetCard({ v, onClick }: { v: Vehiculo; onClick: () => void }) {
   const isAvailable = v.status === 'disponible'
   return (
-    <button className="card fleetcard" onClick={onClick}>
+    <button className="card fleetcard" onClick={onClick} style={v.activo === false ? { opacity: 0.6 } : undefined}>
       <CarPhoto v={v} />
       <div className="fc-body">
         <div className="fc-row1">
           <div>
             <div className="fc-model">{v.modelo}</div>
-            <div className="fc-meta">{v.segmento ?? 'Sedán'} · {v.anio} · {v.color}</div>
+            <div className="fc-meta">{v.activo === false ? `Dado de baja${v.baja_motivo ? ` · ${v.baja_motivo}` : ''}` : `${v.segmento ?? 'Sedán'} · ${v.anio} · ${v.color}`}</div>
           </div>
           <span className="fc-plate">{v.placa}</span>
         </div>
@@ -477,12 +478,14 @@ export default function VehiclesScreen() {
   // Unique segments from actual fleet data
   const segments = ['todos', ...Array.from(new Set(fleet.map(v => v.segmento).filter(Boolean) as string[])).sort()]
 
-  const count = (status: string) => fleet.filter(v => v.status === status).length
+  const activos = fleet.filter(v => v.activo !== false)
+  const deBaja = fleet.filter(v => v.activo === false)
+  const count = (status: string) => (status === 'baja' ? deBaja.length : activos.filter(v => v.status === status).length)
   const available = count('disponible')
   const rented    = count('rentado')
   const reserved  = count('reservado')
   const workshop  = count('taller')
-  const total     = fleet.length
+  const total     = activos.length
 
   const propio = (import.meta.env.VITE_SUPABASE_URL as string ?? '').replace(/\/$/, '')
   const fotosExternas = fleet.filter(v => v.foto_url && !v.foto_url.startsWith(propio))
@@ -506,8 +509,8 @@ export default function VehiclesScreen() {
     fetchFleet()
   }
 
-  const filtered = fleet.filter(v =>
-    (filter === 'todos' || v.status === filter) &&
+  const filtered = (filter === 'baja' ? deBaja : activos).filter(v =>
+    (filter === 'todos' || filter === 'baja' || v.status === filter) &&
     (segFilter === 'todos' || v.segmento === segFilter)
   )
 

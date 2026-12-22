@@ -49,7 +49,7 @@ export default function HomeScreen() {
         .neq('status', 'cancelada').gte('fecha_devolucion', desde6m),
       db.from('cotizaciones').select('id', { count: 'exact', head: true }).eq('status', 'enviada'),
     ]).then(([v, r, c]) => {
-      setVehiculos(v.data ?? [])
+      setVehiculos((v.data ?? []).filter((x: { activo?: boolean }) => x.activo !== false))
       setReservas(r.data ?? [])
       setCotPendientes(c.count ?? 0)
       setLoading(false)

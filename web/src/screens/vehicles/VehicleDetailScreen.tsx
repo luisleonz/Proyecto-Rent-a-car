@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import { ChevronLeft, Key, Check, Wrench, X, AlertTriangle, Camera, Star, Trash2, Pencil, ShieldCheck, Gauge, CalendarClock, MessageCircle, Repeat } from 'lucide-react'
+import { ChevronLeft, Key, Check, Wrench, X, AlertTriangle, Camera, Star, Trash2, Pencil, ShieldCheck, Gauge, CalendarClock, MessageCircle, Repeat, Ban, RotateCcw } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../state/auth'
 import { insertLog } from '../../lib/log'
@@ -48,12 +48,12 @@ function ReservasAfectadas({ v, reservas, enTaller, onCambio }: { v: Vehiculo; r
   async function verOpciones(r: ReservaHist) {
     setAbierta(r.id); setOpciones(null); setError('')
     const [{ data: autos }, { data: ocupados }] = await Promise.all([
-      db.from('vehiculos').select('id, modelo, placa, anio, status').neq('status', 'taller').neq('id', v.id).order('modelo'),
+      db.from('vehiculos').select('*').neq('status', 'taller').neq('id', v.id).order('modelo'),
       db.from('reservas').select('vehiculo_id').in('status', ['pendiente', 'confirmada', 'entregada']).neq('id', r.id)
         .lt('fecha_entrega', r.fecha_devolucion).gt('fecha_devolucion', r.fecha_entrega),
     ])
     const ocupado = new Set((ocupados ?? []).map((x: { vehiculo_id: string }) => x.vehiculo_id))
-    setOpciones((autos ?? []).filter((a: { id: string }) => !ocupado.has(a.id)))
+    setOpciones((autos ?? []).filter((a: { id: string; activo?: boolean }) => !ocupado.has(a.id) && a.activo !== false))
   }
 
   async function cambiar(r: ReservaHist, nuevo: { id: string; modelo: string; placa: string }) {
@@ -317,6 +317,39 @@ export default function VehicleDetailScreen() {
   }
 
   const [faltaMotivo, setFaltaMotivo] = useState(false)
+  // Take a car out of service without deleting it (keeps its rental history)
+  const [showBaja, setShowBaja] = useState(false)
+  const [bajaMotivo, setBajaMotivo] = useState('')
+  const [bajaError, setBajaError] = useState('')
+  const pendientes = history.filter(r => r.status === 'pendiente' || r.status === 'confirmada' || r.status === 'entregada')
+
+  async function darDeBaja() {
+    if (!v) return
+    if (pendientes.length) { setBajaError('Primero cambia o cancela sus reservas abiertas (abajo están en el historial).'); return }
+    if (!bajaMotivo.trim()) { setBajaError('Falta el motivo (ej. accidente, motor dañado, vendido).'); return }
+    setWorking(true); setBajaError('')
+    const cambios = { activo: false, baja_motivo: bajaMotivo.trim(), baja_fecha: new Date().toISOString(), baja_por: currentEmail }
+    const { error } = await db.from('vehiculos').update(cambios).eq('id', v.id)
+    setWorking(false)
+    if (error) { setBajaError(mensajeError(error)); return }
+    await insertLog({ accion: 'vehiculo_baja', entidad: 'vehiculos', entidad_id: v.id, realizado_por: currentEmail,
+      descripcion: `${v.modelo} (${v.placa}) dado de baja: ${bajaMotivo.trim()}` })
+    setV(x => x ? { ...x, ...cambios } : x)
+    setShowBaja(false); setBajaMotivo(''); setMsg({ ok: true, t: 'Vehículo dado de baja. Ya no se ofrece para reservar.' })
+  }
+
+  async function reactivar() {
+    if (!v || !confirm(`¿Reactivar ${v.modelo} (${v.placa})? Volverá a ofrecerse para reservar.`)) return
+    setWorking(true)
+    const cambios = { activo: true, baja_motivo: null, baja_fecha: null, baja_por: null }
+    const { error } = await db.from('vehiculos').update(cambios).eq('id', v.id)
+    setWorking(false)
+    if (error) { setMsg({ ok: false, t: mensajeError(error) }); return }
+    await insertLog({ accion: 'vehiculo_reactivado', entidad: 'vehiculos', entidad_id: v.id, realizado_por: currentEmail,
+      descripcion: `${v.modelo} (${v.placa}) reactivado` })
+    setV(x => x ? { ...x, ...cambios } : x)
+    setMsg({ ok: true, t: 'Vehículo reactivado.' })
+  }
   const enRiesgo = reservasEnRiesgo(history)
 
   async function enviarTaller() {
@@ -478,18 +511,53 @@ export default function VehicleDetailScreen() {
               </div>
             )}
 
+            {v.activo === false && (
+              <div role="alert" style={{ background: 'var(--danger-soft)', border: '1px solid var(--danger-line)', color: 'var(--danger-ink)', borderRadius: 10, padding: '11px 14px', fontSize: 13.5, lineHeight: 1.5 }}>
+                <b style={{ display: 'flex', alignItems: 'center', gap: 6 }}><Ban size={15} />Dado de baja: ya no se ofrece para reservar</b>
+                {v.baja_motivo}
+                <div style={{ fontSize: 12, opacity: 0.85 }}>
+                  {v.baja_fecha ? `Desde ${new Date(v.baja_fecha).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}{v.baja_por ? ` · ${v.baja_por.split('@')[0]}` : ''}
+                </div>
+              </div>
+            )}
+
+            {showBaja && (
+              <div style={{ background: 'var(--paper-alt)', borderRadius: 10, padding: '12px 14px', border: '1.5px solid var(--danger-line)', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div style={{ fontWeight: 600, fontSize: 14 }}>Dar de baja este vehículo</div>
+                <div style={{ fontSize: 12.5, color: 'var(--ink3)', lineHeight: 1.45 }}>
+                  Deja de aparecer para reservar, cotizar y en la página pública. Su historial de rentas se conserva y se puede reactivar cuando quieras.
+                </div>
+                {pendientes.length > 0 && (
+                  <div style={{ fontSize: 13, color: 'var(--danger-ink)' }}>
+                    Tiene {pendientes.length === 1 ? '1 reserva abierta' : `${pendientes.length} reservas abiertas`} ({pendientes.map(r => `#${r.folio ?? '—'}`).join(', ')}).
+                    Ábrelas y usa “Cambiar vehículo” o cancélalas antes de darlo de baja.
+                  </div>
+                )}
+                <input className="field-i" value={bajaMotivo} onChange={e => { setBajaMotivo(e.target.value); setBajaError('') }}
+                  placeholder="Motivo (ej. accidente, motor dañado, vendido)" aria-label="Motivo de la baja" autoFocus />
+                {bajaError && <div role="alert" style={{ fontSize: 12.5, color: 'var(--danger-ink)' }}>{bajaError}</div>}
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button className="btn" style={{ flex: 1 }} onClick={() => { setShowBaja(false); setBajaMotivo(''); setBajaError('') }}>Cancelar</button>
+                  <button className="btn" style={{ flex: 2, background: 'var(--danger-soft)', borderColor: 'var(--danger-line)', color: 'var(--danger-ink)' }}
+                    onClick={darDeBaja} disabled={working}><Ban size={14} />Confirmar baja</button>
+                </div>
+              </div>
+            )}
+
             <div className="detail-btns">
-              {activa?.status === 'entregada' && (
+              {v.activo === false && <button className="btn primary" onClick={reactivar} disabled={working}><RotateCcw size={15} />Reactivar vehículo</button>}
+              {v.activo !== false && activa?.status === 'entregada' && (
                 <button className="btn primary" onClick={() => navigate(`/app/devolucion/${activa.id}`)}><Check size={15} />Registrar devolución</button>
               )}
               {activa && activa.status !== 'entregada' && v.status !== 'taller' && (
                 <button className="btn primary" onClick={() => navigate(`/app/entrega/${activa.id}`)}><Key size={15} />Entregar</button>
               )}
-              {v.status !== 'taller' && (
+              {v.activo !== false && v.status !== 'taller' && (
                 <button className={activa ? 'btn' : 'btn primary'} onClick={() => navigate(`/app/reservations?new=1&vehiculoId=${v.id}`)}><Key size={15} />Nueva reserva</button>
               )}
-              {v.status === 'taller' && <button className="btn primary" onClick={marcarListo} disabled={working}><Check size={15} />Salió del taller</button>}
-              {v.status !== 'taller' && !showTaller && <button className="btn" onClick={() => setShowTaller(true)} disabled={working}><Wrench size={15} />Enviar a taller</button>}
+              {v.activo !== false && v.status === 'taller' && <button className="btn primary" onClick={marcarListo} disabled={working}><Check size={15} />Salió del taller</button>}
+              {v.activo !== false && v.status !== 'taller' && !showTaller && <button className="btn" onClick={() => setShowTaller(true)} disabled={working}><Wrench size={15} />Enviar a taller</button>}
+              {v.activo !== false && !showBaja && <button className="btn" style={{ color: 'var(--danger-ink)' }} onClick={() => { setShowBaja(true); setMsg(null) }} disabled={working}><Ban size={15} />Dar de baja</button>}
             </div>
           </div>
 

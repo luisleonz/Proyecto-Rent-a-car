@@ -29,12 +29,12 @@ export default function CambiarVehiculo({ res, onHecho, onCancelar }: {
 
   useEffect(() => {
     Promise.all([
-      db.from('vehiculos').select('id, modelo, placa, anio, tarifa_diaria, status').neq('status', 'taller').neq('id', res.vehiculo_id).order('modelo'),
+      db.from('vehiculos').select('*').neq('status', 'taller').neq('id', res.vehiculo_id).order('modelo'),
       db.from('reservas').select('vehiculo_id').in('status', ['pendiente', 'confirmada', 'entregada']).neq('id', res.id)
         .lt('fecha_entrega', res.fecha_devolucion).gt('fecha_devolucion', res.fecha_entrega),
     ]).then(([v, r]: [{ data: Opcion[] | null }, { data: { vehiculo_id: string }[] | null }]) => {
       const ocupados = new Set((r.data ?? []).map(x => x.vehiculo_id))
-      setOpciones((v.data ?? []).filter(x => !ocupados.has(x.id)))
+      setOpciones((v.data ?? []).filter(x => !ocupados.has(x.id) && (x as Opcion & { activo?: boolean }).activo !== false))
     })
   }, [res.id])
 

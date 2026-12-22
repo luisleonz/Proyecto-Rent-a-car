@@ -280,7 +280,7 @@ function NuevaReservaModal({ open, onClose, onCreated, prefilledCliente, prefill
       const busy       = new Set((rRes.data  ?? []).map((r: any) => r.vehiculo_id))
       const returning  = new Set((rtRes.data ?? []).map((r: any) => r.vehiculo_id))
       const avail: VehicleOption[] = (vRes.data ?? [])
-        .filter((v: any) => !busy.has(v.id))
+        .filter((v: any) => !busy.has(v.id) && v.activo !== false)
         .map((v: any) => ({ ...v, returnsToday: returning.has(v.id) }))
       setVehicles(avail)
       if (prefilledVehiculo && avail.find(v => v.id === prefilledVehiculo.id)) {

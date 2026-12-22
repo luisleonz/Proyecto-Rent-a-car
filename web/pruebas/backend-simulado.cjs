@@ -16,7 +16,7 @@ const RELACIONES = {
 }
 
 const DEFAULTS = {
-  vehiculos: () => ({ status: 'disponible', km: 0, combustible: 100, fotos: [], cliente_actual: null, info_cliente: null, foto_url: null }),
+  vehiculos: () => ({ activo: true, status: 'disponible', km: 0, combustible: 100, fotos: [], cliente_actual: null, info_cliente: null, foto_url: null }),
   clientes: () => ({ no_rentar: false, no_rentar_motivo: null, no_rentar_desde: null, no_rentar_por: null }),
   clientes_vetos: () => ({ fecha: ahora(), reserva_id: null, reserva_folio: null }),
   reservas: () => ({ status: 'pendiente', deposito: 0, iva: 0, cobertura: 'basica', cobertura_costo: 0, fianza: 0, cargos_extra: 0,
@@ -236,7 +236,7 @@ class Backend {
       if (fn === 'datos_publicos') { const d = this.t.configuracion[0].datos; return json(200, { nombreComercial: d.nombreComercial ?? null, telefono: d.telefono ?? null, whatsapp: d.whatsapp ?? null, email: d.email ?? null, ciudadFirma: d.ciudadFirma ?? null }) }
       if (fn === 'sincronizar_vehiculo') { this.sincronizar(args.vid); return json(204) }
       if (fn === 'sincronizar_flota') { this.t.vehiculos.forEach(v => this.sincronizar(v.id)); return json(204) }
-      if (fn === 'vehiculos_publicos') return json(200, this.t.vehiculos.filter(v => v.status !== 'taller').map(v => ({ id: v.id, modelo: v.modelo, anio: v.anio, segmento: v.segmento,
+      if (fn === 'vehiculos_publicos') return json(200, this.t.vehiculos.filter(v => v.status !== 'taller' && v.activo !== false).map(v => ({ id: v.id, modelo: v.modelo, anio: v.anio, segmento: v.segmento,
         transmision: v.transmision, asientos: v.asientos, tarifa_diaria: v.tarifa_diaria, foto_url: v.foto_url, disponible_hoy: v.status === 'disponible' })))
       if (rol !== 'Dueño' && ['listar_empleados', 'asignar_rol'].includes(fn)) return json(400, { code: 'P0001', message: 'Solo el dueño puede ver los usuarios' })
       if (fn === 'listar_empleados') return json(200, this.usuarios.map(x => ({ id: x.id, email: x.email, nombre: x.user_metadata?.first_name ?? null,

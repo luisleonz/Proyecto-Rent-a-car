@@ -19,6 +19,7 @@ export interface Database {
           cliente_actual: string | null; info_cliente: string | null; created_at: string
           vin?: string | null; asientos?: number | null; fianza?: number | null
           foto_url?: string | null; fotos?: string[] | null; notas?: string | null
+          activo?: boolean; baja_motivo?: string | null; baja_fecha?: string | null; baja_por?: string | null
           seguro_vence?: string | null; tarjeta_vence?: string | null; verificacion_vence?: string | null
           servicio_cada_km?: number | null; ultimo_servicio_km?: number | null; legacy_id?: string | null
         }

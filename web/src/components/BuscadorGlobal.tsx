@@ -20,7 +20,7 @@ async function buscar(texto: string): Promise<Resultado[]> {
   const [cli, veh, folio] = await Promise.all([
     db.from('clientes').select('*')
       .or(`nombre.ilike.${like},telefono.ilike.${like},email.ilike.${like}${soloDigitos.length >= 4 && soloDigitos !== q ? `,telefono.ilike.%${soloDigitos}%` : ''}`).order('nombre').limit(5),
-    db.from('vehiculos').select('id, modelo, placa, anio, status').or(`placa.ilike.${like},modelo.ilike.${like}`).limit(5),
+    db.from('vehiculos').select('*').or(`placa.ilike.${like},modelo.ilike.${like}`).limit(5),
     /^#?\d{1,7}$/.test(q)
       ? db.from('reservas').select('id, folio, status, fecha_entrega, fecha_devolucion, clientes(nombre), vehiculos(modelo)').eq('folio', Number(soloDigitos)).limit(3)
       : Promise.resolve({ data: [] }),
@@ -38,9 +38,9 @@ async function buscar(texto: string): Promise<Resultado[]> {
       titulo: `#${r.folio ?? '—'} · ${r.clientes?.nombre ?? 'Sin cliente'}`,
       detalle: `${r.vehiculos?.modelo ?? ''} · ${fechaCorta(r.fecha_entrega)} → ${fechaCorta(r.fecha_devolucion)} · ${ESTADO[r.status] ?? r.status}` })),
     ...clientes.map(c => ({ tipo: 'cliente' as const, id: c.id, ruta: `/app/clientes?c=${c.id}`, titulo: c.nombre, detalle: [c.no_rentar && '⛔ No rentar', c.telefono, c.email].filter(Boolean).join(' · ') || 'Cliente' })),
-    ...((veh.data ?? []) as { id: string; modelo: string; placa: string; anio: number | null; status: string | null }[]).map(v => ({
+    ...((veh.data ?? []) as { id: string; modelo: string; placa: string; anio: number | null; status: string | null; activo?: boolean }[]).map(v => ({
       tipo: 'vehiculo' as const, id: v.id, ruta: `/app/vehicles/${encodeURIComponent(v.placa)}`,
-      titulo: `${v.modelo}${v.anio ? ` ${v.anio}` : ''}`, detalle: `${v.placa}${v.status ? ` · ${ESTADO_AUTO[v.status] ?? v.status}` : ''}` })),
+      titulo: `${v.modelo}${v.anio ? ` ${v.anio}` : ''}`, detalle: `${v.placa}${v.activo === false ? ' · dado de baja' : v.status ? ` · ${ESTADO_AUTO[v.status] ?? v.status}` : ''}` })),
   ]
 }
 

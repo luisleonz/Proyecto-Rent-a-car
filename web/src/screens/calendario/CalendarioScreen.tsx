@@ -122,8 +122,8 @@ export default function CalendarioScreen() {
   const [q, setQ] = useState('')
 
   useEffect(() => {
-    db.from('vehiculos').select('id, modelo, placa, status').order('modelo')
-      .then(({ data }: { data: VehCal[] | null }) => setVehiculos(data ?? []))
+    db.from('vehiculos').select('*').order('modelo')
+      .then(({ data }: { data: (VehCal & { activo?: boolean })[] | null }) => setVehiculos((data ?? []).filter(v => v.activo !== false)))
     // Everything active today, regardless of the visible range, for the headline numbers
     db.from('reservas').select('*, clientes(nombre)')
       .in('status', ['pendiente', 'confirmada', 'entregada'])

@@ -563,7 +563,7 @@ export default function CotizacionesScreen() {
       .in('status', ['disponible', 'reservado'])
       .order('modelo')
       .then(({ data }) => {
-        const list: Vehiculo[] = data ?? []
+        const list: Vehiculo[] = ((data ?? []) as Vehiculo[]).filter(v => v.activo !== false)
         setVehicles(list)
         if (list.length > 0) setSelectedId(list[0].id)
         setLoadingVeh(false)
